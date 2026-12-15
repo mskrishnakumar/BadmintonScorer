@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Badminton Scorer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏸</text></svg>">
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --a: #2563eb;
+    --a-dark: #1e40af;
+    --b: #dc2626;
+    --b-dark: #991b1b;
+    --accent: #facc15;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+  }
+  body {
+    display: flex; flex-direction: column;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Top bar */
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; background: var(--panel);
+  }
+  header .status { flex: 1; text-align: center; font-weight: 600; font-size: 15px; line-height: 1.2; }
+  header .status small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .btn {
+    border: 0; border-radius: 10px; padding: 10px 14px;
+    font-size: 15px; font-weight: 600; color: var(--text);
+    background: #334155; cursor: pointer; touch-action: manipulation;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .35; }
+  .btn.primary { background: var(--accent); color: #111; }
+
+  /* Tap zones */
+  main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  @media (orientation: landscape) { main { flex-direction: row; } }
+
+  .zone {
+    flex: 1; position: relative; border: 0; margin: 0; padding: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; cursor: pointer; overflow: hidden; touch-action: manipulation;
+    font: inherit;
+  }
+  .zone.p0 { background: var(--a); }
+  .zone.p1 { background: var(--b); }
+  .zone.p0:active { background: var(--a-dark); }
+  .zone.p1:active { background: var(--b-dark); }
+  .zone.flash { animation: flash .25s; }
+  @keyframes flash { from { filter: brightness(1.5); } to { filter: none; } }
+
+  .name {
+    font-size: clamp(18px, 5vw, 28px); font-weight: 700;
+    max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .score {
+    font-size: clamp(96px, 30vmin, 260px); font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; margin: 4px 0;
+  }
+  .games { display: flex; gap: 8px; height: 16px; }
+  .games span {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.8);
+  }
+  .games span.won { background: #fff; }
+
+  .serve {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); color: #111; font-weight: 700; font-size: 14px;
+    padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+    display: none;
+  }
+  .zone.serving .serve { display: block; }
+  .hint {
+    position: absolute; bottom: 8px; left: 0; right: 0; text-align: center;
+    font-size: 12px; opacity: .65;
+  }
+
+  /* Overlay + dialog */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 10;
+  }
+  .overlay.show { display: flex; }
+  .card {
+    background: var(--panel); border-radius: 16px; padding: 22px; width: 100%; max-width: 380px;
+    text-align: center;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 24px; }
+  .card p { margin: 6px 0 16px; color: var(--muted); }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .card .row .btn { flex: 1; min-width: 120px; }
+  .card label { display: block; text-align: left; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  .card input {
+    width: 100%; padding: 12px; font-size: 17px; border-radius: 10px;
+    border: 1px solid #475569; background: var(--bg); color: var(--text);
+  }
+  .card .choice { display: flex; gap: 8px; margin-top: 4px; }
+  .card .choice .btn { flex: 1; }
+  .card .choice .btn.on { background: var(--accent); color: #111; }
+  .log { margin: 0 0 16px; font-variant-numeric: tabular-nums; color: var(--text); }
+
+  .toast {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    background: rgba(0,0,0,.85); color: #fff; padding: 14px 22px; border-radius: 12px;
+    font-size: 20px; font-weight: 700; pointer-events: none; opacity: 0;
+    transition: opacity .3s; z-index: 20; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="btn" id="undoBtn" aria-label="Undo last point">↶ Undo</button>
+  <div class="status" id="status">Game 1<small>Best of 3</small></div>
+  <button class="btn" id="menuBtn" aria-label="Menu">☰</button>
+</header>
+
+<main id="court"></main>
+
+<!-- Game / match over -->
+<div class="overlay" id="endOverlay">
+  <div class="card">
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <div class="log" id="endLog"></div>
+    <div class="row">
+      <button class="btn" id="endUndo">↶ Undo</button>
+      <button class="btn primary" id="endNext"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Menu / setup -->
+<div class="overlay" id="menuOverlay">
+  <div class="card">
+    <h2>Match settings</h2>
+    <label for="nameA">Blue player / team</label>
+    <input id="nameA" maxlength="24" autocomplete="off">
+    <label for="nameB">Red player / team</label>
+    <input id="nameB" maxlength="24" autocomplete="off">
+    <label>First to serve</label>
+    <div class="choice" id="firstServeChoice">
+      <button class="btn" data-v="0">Blue</button>
+      <button class="btn" data-v="1">Red</button>
+    </div>
+    <p style="margin-top:16px">Names save straight away. The first server only changes when you start a new match.</p>
+    <div class="row">
+      <button class="btn" id="swapBtn">⇅ Swap ends</button>
+      <button class="btn" id="closeMenu">Done</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="newMatchBtn">New match</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const STORE = 'badminton-scorer-v1';
+  const WIN = 21, CAP = 30, GAMES_TO_WIN = 2;
+
+  const fresh = (names = ['Blue', 'Red'], firstServer = 0) => ({
+    names,
+    scores: [0, 0],
+    games: [0, 0],
+    gameNo: 1,
+    server: firstServer,
+    firstServer,
+    sides: [0, 1],          // which player is shown in the first / second zone
+    log: [],                // finished games: [[a, b], ...]
+    phase: 'play',          // 'play' | 'gameOver' | 'matchOver'
+    lastWinner: null,
+    switchedAt11: false,
+  });
+
+  let state;
+  let history = [];
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE));
+    state = saved && saved.state ? saved.state : fresh();
+    history = saved && Array.isArray(saved.history) ? saved.history : [];
+  } catch { state = fresh(); }
+
+  const save = () => {
+    try { localStorage.setItem(STORE, JSON.stringify({ state, history: history.slice(-500) })); } catch {}
+  };
+  const snapshot = () => history.push(JSON.stringify(state));
+  const $ = id => document.getElementById(id);
+
+  // ---------- Rules ----------
+  const gameWinner = ([a, b]) => {
+    if (a === CAP) return 0;
+    if (b === CAP) return 1;
+    if (a >= WIN && a - b >= 2) return 0;
+    if (b >= WIN && b - a >= 2) return 1;
+    return null;
+  };
+
+  function point(p) {
+    if (state.phase !== 'play') return;
+    snapshot();
+    state.scores[p]++;
+    state.server = p;            // rally winner serves next
+    vibrate(15);
+    flash(p);
+
+    const w = gameWinner(state.scores);
+    if (w !== null) {
+      state.log.push([...state.scores]);
+      state.games[w]++;
+      state.lastWinner = w;
+      state.phase = state.games[w] >= GAMES_TO_WIN ? 'matchOver' : 'gameOver';
+      vibrate([60, 40, 60]);
+      $('toast').classList.remove('show');
+    } else {
+      const lead = Math.max(...state.scores);
+      if (lead === 11 && Math.min(...state.scores) < 11 && !state.intervalShown) {
+        state.intervalShown = true;
+        if (state.gameNo === 3 && !state.switchedAt11) {
+          state.switchedAt11 = true;
+          state.sides.reverse();
+          toast('Interval — change ends');
+        } else {
+          toast('Interval (11)');
+        }
+      }
+    }
+    save(); render();
+  }
+
+  function nextGame() {
+    if (state.phase !== 'gameOver') return;
+    snapshot();
+    state.gameNo++;
+    state.scores = [0, 0];
+    state.server = state.lastWinner;   // game winner serves first
+    state.sides.reverse();             // players change ends between games
+    state.phase = 'play';
+    state.intervalShown = false;
+    save(); render();
+    toast('Change ends');
+  }
+
+  function undo() {
+    if (!history.length) return;
+    state = JSON.parse(history.pop());
+    save(); render();
+  }
+
+  function newMatch() {
+    const first = Number($('firstServeChoice').dataset.v ?? state.firstServer);
+    history = [];
+    state = fresh(readNames(), first);
+    save(); render();
+    closeMenu();
+    toast(`${state.names[first]} to serve`);
+  }
+
+  // ---------- UI ----------
+  const court = $('court');
+  const zones = [0, 1].map(() => {
+    const el = document.createElement('button');
+    el.className = 'zone';
+    el.innerHTML = `
+      <div class="serve"></div>
+      <div class="name"></div>
+      <div class="score">0</div>
+      <div class="games"><span></span><span></span></div>
+      <div class="hint">Tap to add point</div>`;
+    court.appendChild(el);
+    el.addEventListener('click', () => point(Number(el.dataset.p)));
+    return el;
+  });
+
+  function render() {
+    zones.forEach((el, i) => {
+      const p = state.sides[i];
+      el.dataset.p = p;
+      el.className = `zone p${p}` + (state.server === p && state.phase === 'play' ? ' serving' : '');
+      el.querySelector('.name').textContent = state.names[p];
+      el.querySelector('.score').textContent = state.scores[p];
+      el.querySelectorAll('.games span').forEach((d, k) => d.classList.toggle('won', k < state.games[p]));
+      const own = state.scores[p];
+      el.querySelector('.serve').textContent = `🏸 Serving · ${own % 2 === 0 ? 'right' : 'left'} court`;
+      el.setAttribute('aria-label', `${state.names[p]}: ${state.scores[p]} points. Tap to add a point.`);
+    });
+
+    const [a, b] = state.scores;
+    let sub = `Games ${state.games[0]}–${state.games[1]}`;
+    if (a === b && a >= 20 && a < 29) sub = `Deuce · ${sub}`;
+    else if (a === 29 && b === 29) sub = `Next point wins · ${sub}`;
+    $('status').innerHTML = `Game ${state.gameNo}<small>${sub}</small>`;
+    $('undoBtn').disabled = history.length === 0;
+
+    // end overlay
+    const end = $('endOverlay');
+    if (state.phase === 'play') { end.classList.remove('show'); return; }
+    const w = state.lastWinner;
+    const last = state.log[state.log.length - 1];
+    const logText = state.log.map((g, i) => `G${i + 1}: ${g[0]}–${g[1]}`).join('  ·  ');
+    if (state.phase === 'matchOver') {
+      $('endTitle').textContent = `🏆 ${state.names[w]} wins the match`;
+      $('endText').textContent = `${state.games[w]}–${state.games[1 - w]} in games`;
+      $('endNext').textContent = 'New match';
+    } else {
+      $('endTitle').textContent = `${state.names[w]} wins game ${state.gameNo}`;
+      $('endText').textContent = `${Math.max(...last)}–${Math.min(...last)} · ${state.names[w]} serves first next game`;
+      $('endNext').textContent = `Start game ${state.gameNo + 1}`;
+    }
+    $('endLog').textContent = logText;
+    end.classList.add('show');
+  }
+
+  function flash(p) {
+    const el = zones.find(z => Number(z.dataset.p) === p);
+    if (!el) return;
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+
+  function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
+
+  // ---------- Menu ----------
+  function readNames() {
+    return [
+      $('nameA').value.trim() || 'Blue',
+      $('nameB').value.trim() || 'Red',
+    ];
+  }
+  function setFirstChoice(v) {
+    const c = $('firstServeChoice');
+    c.dataset.v = v;
+    c.querySelectorAll('.btn').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v));
+  }
+  function openMenu() {
+    $('nameA').value = state.names[0];
+    $('nameB').value = state.names[1];
+    setFirstChoice(state.firstServer);
+    $('menuOverlay').classList.add('show');
+  }
+  function closeMenu() {
+    state.names = readNames();
+    save(); render();
+    $('menuOverlay').classList.remove('show');
+  }
+
+  $('firstServeChoice').addEventListener('click', e => {
+    const b = e.target.closest('.btn'); if (b) setFirstChoice(Number(b.dataset.v));
+  });
+  $('menuBtn').addEventListener('click', openMenu);
+  $('closeMenu').addEventListener('click', closeMenu);
+  $('swapBtn').addEventListener('click', () => { state.sides.reverse(); save(); render(); });
+  $('newMatchBtn').addEventListener('click', () => {
+    if (state.phase === 'matchOver' || confirm('Start a new match? The current score will be cleared.')) newMatch();
+  });
+  $('undoBtn').addEventListener('click', undo);
+  $('endUndo').addEventListener('click', undo);
+  $('endNext').addEventListener('click', () => {
+    if (state.phase === 'matchOver') openMenu(); else nextGame();
+  });
+  $('menuOverlay').addEventListener('click', e => { if (e.target.id === 'menuOverlay') closeMenu(); });
+
+  // Keep the screen awake while scoring (where supported)
+  let lock = null;
+  async function wake() {
+    try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  document.addEventListener('click', wake, { once: true });
+
+  render();
+})();
+</script>
+</body>
+</html>
